@@ -13,7 +13,6 @@ const EXT_URL = chrome.runtime.getURL('');
 // al revivir). Evita leer storage una vez por segundo para pintar el badge.
 let cachedState = null;
 let cachedSettings = null;
-let badgeInterval = null;
 
 async function getCachedState() {
   if (!cachedState) cachedState = await getState();
@@ -24,31 +23,48 @@ async function getCachedSettings() {
   return cachedSettings;
 }
 
-// Mantiene la caché fresca ante cualquier escritura (incluidas las propias) y
-// repinta el badge al instante en cada cambio de estado.
+// Escribe el estado y actualiza la caché al instante (onChanged llega después).
+async function saveState(patch) {
+  const st = await setState(patch);
+  cachedState = st;
+  return st;
+}
+
+// Mantiene la caché fresca ante cualquier escritura (incluidas las de las
+// páginas) y repinta el badge al instante en cada cambio de estado.
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
-  if (changes.state) { cachedState = changes.state.newValue; updateBadge(); }
-  if (changes.settings) cachedSettings = changes.settings.newValue;
+  if (changes.state) { cachedState = changes.state.newValue || null; updateBadge(); }
+  if (changes.settings) cachedSettings = changes.settings.newValue || null;
 });
+
 const PAGES = {
   onboarding: 'pages/onboarding.html',
   questionnaire: 'pages/questionnaire.html',
   closing: 'pages/closing.html'
 };
 
-chrome.runtime.onInstalled.addListener(() => init());
+chrome.runtime.onInstalled.addListener(() => {
+  init();
+  injectIntoOpenTabs(); // solo al instalar/actualizar/recargar la extensión
+});
 chrome.runtime.onStartup.addListener(() => init());
 
-async function init() {
+// Si onInstalled y onStartup llegan juntos, init corre una sola vez.
+let initPromise = null;
+function init() {
+  if (!initPromise) initPromise = doInit().finally(() => { initPromise = null; });
+  return initPromise;
+}
+
+async function doInit() {
   const st = await ensureDay();
-  cachedState = st;
   // Persiste los ajustes por defecto en storage para que el content script
   // (que lee storage directamente) vea la lista blanca desde la primera vez.
   cachedSettings = await setSettings({});
-  await scheduleAlarms(st);
-  injectIntoOpenTabs();  // cubre las pestañas ya abiertas al instalar/recargar
-  ensureBadgeInterval();
+  // Al abrir el navegador se CONTINÚA el ciclo 25/5 si sigue vigente
+  // (antes se reiniciaba, incluso a mitad del descanso).
+  await scheduleAlarms(st, { resume: true });
   updateBadge();
   if (st.mode === 'onboarding' || st.mode === 'night-locked') {
     await openLockPage(st.mode);
@@ -57,26 +73,41 @@ async function init() {
 
 // Los content scripts del manifest solo entran en páginas que se cargan DESPUÉS
 // de instalar/recargar la extensión; las pestañas ya abiertas se quedan sin
-// overlay. Aquí lo inyectamos a mano en todas las pestañas http(s) existentes.
+// overlay. Aquí se inyecta en todas las pestañas http(s) existentes, en
+// paralelo y sin despertar pestañas suspendidas (discarded).
 async function injectIntoOpenTabs() {
   let tabs = [];
   try { tabs = await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] }); } catch (_) { return; }
-  for (const tab of tabs) {
-    if (!tab.id) continue;
-    try {
-      await chrome.scripting.insertCSS({ target: { tabId: tab.id }, files: ['content/overlay.css'] });
-      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content/overlay.js'] });
-    } catch (_) { /* pestaña no inyectable: Web Store, PDF, view-source, etc. */ }
-  }
+  await Promise.allSettled(tabs
+    .filter((tab) => tab.id && !tab.discarded)
+    .map((tab) => chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content/overlay.js'] })));
+  // Los rechazos son pestañas no inyectables: Web Store, PDF, view-source, etc.
 }
 
 // ---- Badge dinámico: cuenta regresiva MM:SS en el icono ----
+// Solo hay un intervalo de 1 s mientras existe una cuenta regresiva; sin ella
+// (rutina, noche) el intervalo se detiene y el service worker puede dormir.
+
+let badgeInterval = null;
+let lastBadgeText = null;
+let lastBadgeColor = null;
 
 function formatMMSS(ms) {
   const total = Math.max(0, Math.ceil(ms / 1000));
   const mm = String(Math.floor(total / 60)).padStart(2, '0');
   const ss = String(total % 60).padStart(2, '0');
   return `${mm}:${ss}`;
+}
+
+function ensureBadgeInterval() {
+  if (!badgeInterval) badgeInterval = setInterval(updateBadge, 1000);
+}
+
+function stopBadgeInterval() {
+  if (badgeInterval) {
+    clearInterval(badgeInterval);
+    badgeInterval = null;
+  }
 }
 
 async function updateBadge() {
@@ -91,19 +122,37 @@ async function updateBadge() {
     text = formatMMSS(st.cycleEndsAt - now);
     color = st.flowActive ? '#6b46c1' : '#2f855a';     // morado en Flow, verde normal
   }
+
+  if (text) ensureBadgeInterval();
+  else stopBadgeInterval();
+
+  // Solo se llama a la API del navegador si algo cambió.
   try {
-    await chrome.action.setBadgeText({ text });
-    if (text) await chrome.action.setBadgeBackgroundColor({ color });
-  } catch (_) { /* action aún no disponible */ }
+    if (text !== lastBadgeText) {
+      lastBadgeText = text;
+      await chrome.action.setBadgeText({ text });
+    }
+    if (text && color !== lastBadgeColor) {
+      lastBadgeColor = color;
+      await chrome.action.setBadgeBackgroundColor({ color });
+    }
+  } catch (_) {
+    lastBadgeText = lastBadgeColor = null; // action aún no disponible: reintentar
+  }
 }
 
-function ensureBadgeInterval() {
-  if (badgeInterval) return;
-  badgeInterval = setInterval(updateBadge, 1000);
-}
+// ---- Día lógico ----
 
 // Recalcula el día lógico y el modo. Solo escribe en storage si algo cambió.
-async function ensureDay() {
+// Las llamadas simultáneas (p. ej. al restaurar muchas pestañas a la vez)
+// comparten una sola lectura/escritura.
+let ensureDayPromise = null;
+function ensureDay() {
+  if (!ensureDayPromise) ensureDayPromise = computeDay().finally(() => { ensureDayPromise = null; });
+  return ensureDayPromise;
+}
+
+async function computeDay() {
   const st = await getState();
   const now = Date.now();
   const dk = dayKeyNow(now);
@@ -126,7 +175,7 @@ async function ensureDay() {
   const closingMs = timeOnLogicalDay(next.dayKey, next.closingTime);
   const nightModes = ['closing', 'night-locked', 'night-unlocked'];
   if (!nightModes.includes(next.mode) && now >= closingMs + 2 * 60 * 1000) {
-    next = { ...next, mode: 'night-locked', restUntil: 0 };
+    next = { ...next, mode: 'night-locked', restUntil: 0, cycleEndsAt: 0 };
     changed = true;
   }
 
@@ -137,17 +186,16 @@ async function ensureDay() {
     changed = true;
   }
 
-  if (changed) await setState(next);
-  return changed ? await getState() : st;
+  return changed ? await saveState(next) : st;
 }
 
-async function scheduleAlarms(st) {
+// ---- Alarmas ----
+
+// resume=true: continuar el ciclo 25/5 en curso si sigue vigente (arranque
+// del navegador). resume=false: empezar un ciclo nuevo (fin de la rutina).
+async function scheduleAlarms(st, { resume = false } = {}) {
   await chrome.alarms.clearAll();
   const now = Date.now();
-
-  // Latido para refrescar el badge y revivir el intervalo tras suspensiones del
-  // service worker (~30 s es el mínimo permitido en MV3).
-  chrome.alarms.create('badge-tick', { periodInMinutes: 0.5 });
 
   // Reinicio del día a las 5:00 A.M. (aunque el navegador siga abierto).
   chrome.alarms.create('day-reset', { when: nextDayStart(now) });
@@ -165,7 +213,13 @@ async function scheduleAlarms(st) {
   }
 
   // Ciclo de descanso visual 25/5, solo durante navegación libre.
-  if (st.mode === 'free') await startCycle();
+  if (st.mode === 'free') {
+    // Latido que revive el intervalo del badge si el worker se suspendió
+    // (~30 s es el mínimo permitido en MV3). Solo existe en navegación libre.
+    chrome.alarms.create('badge-tick', { periodInMinutes: 0.5 });
+    if (resume) await resumeCycle(st);
+    else await startCycle();
+  }
 }
 
 // Arranca una nueva fase de trabajo (25 min normal). Guarda los timestamps que
@@ -173,7 +227,7 @@ async function scheduleAlarms(st) {
 async function startCycle() {
   const now = Date.now();
   const end = now + CONFIG.cycleMin * 60000;
-  await setState({
+  await saveState({
     cycleStartedAt: now,
     cycleEndsAt: end,
     restUntil: 0,
@@ -182,48 +236,66 @@ async function startCycle() {
   });
   await chrome.alarms.clear('rest-start');
   chrome.alarms.create('rest-start', { when: end });
-  ensureBadgeInterval();
   updateBadge();
+}
+
+// Retoma la fase en curso a partir de los timestamps guardados.
+async function resumeCycle(st) {
+  const now = Date.now();
+  if (st.restUntil && st.restUntil > now) {
+    chrome.alarms.create('rest-end', { when: st.restUntil });
+  } else if (st.cycleEndsAt && st.cycleEndsAt > now) {
+    chrome.alarms.create('rest-start', { when: st.cycleEndsAt });
+  } else {
+    await startCycle();
+    return;
+  }
+  updateBadge();
+}
+
+async function clearCycleAlarms() {
+  await Promise.all(['rest-start', 'rest-end', 'badge-tick'].map((n) => chrome.alarms.clear(n)));
 }
 
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   // El latido del badge no necesita recalcular el día lógico.
   if (alarm.name === 'badge-tick') {
-    ensureBadgeInterval();
+    const st = await getCachedState();
+    if (st.mode !== 'free') { chrome.alarms.clear('badge-tick'); return; }
     updateBadge();
     return;
   }
   const st = await ensureDay();
-  ensureBadgeInterval();
   switch (alarm.name) {
     case 'day-reset': {
-      const fresh = await getState();
-      await scheduleAlarms(fresh);
-      if (fresh.mode === 'onboarding') await openLockPage('onboarding');
+      await scheduleAlarms(st);
+      if (st.mode === 'onboarding') await openLockPage('onboarding');
       break;
     }
     case 'rest-start': {
       if (st.mode === 'free') {
-        await setState({ restUntil: Date.now() + CONFIG.restMin * 60000, cycleEndsAt: 0 });
-        chrome.alarms.create('rest-end', { delayInMinutes: CONFIG.restMin });
+        const restUntil = Date.now() + CONFIG.restMin * 60000;
+        await saveState({ restUntil, cycleEndsAt: 0 });
+        chrome.alarms.create('rest-end', { when: restUntil });
       }
       break;
     }
     case 'rest-end': {
-      await setState({ restUntil: 0 });
-      if ((await getState()).mode === 'free') await startCycle();
+      const ns = await saveState({ restUntil: 0 });
+      if (ns.mode === 'free') await startCycle();
       break;
     }
     case 'night-review': {
       if (st.mode === 'free' && !st.nightCalendarOpened) {
-        await setState({ nightCalendarOpened: true });
+        await saveState({ nightCalendarOpened: true });
         chrome.tabs.create({ url: CONFIG.calendarUrl, active: true });
       }
       break;
     }
     case 'closing-time': {
       if (st.mode === 'free') {
-        await setState({ mode: 'closing', restUntil: 0, cycleEndsAt: 0 });
+        await saveState({ mode: 'closing', restUntil: 0, cycleEndsAt: 0 });
+        await clearCycleAlarms();
         chrome.tabs.create({ url: chrome.runtime.getURL(PAGES.closing), active: true });
       }
       break;
@@ -241,6 +313,7 @@ chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
   // pestaña (activa + ventana con foco), no las de segundo plano (p. ej. música).
   if (info.url) maybePenalizeTab(tabId);
 });
+chrome.tabs.onRemoved.addListener((tabId) => redirecting.delete(tabId));
 
 // ---- Detección de redes sociales en la pestaña activa (regla del Modo Flow) ----
 
@@ -248,11 +321,20 @@ chrome.tabs.onActivated.addListener(({ tabId }) => maybePenalizeTab(tabId));
 
 chrome.windows.onFocusChanged.addListener(async (windowId) => {
   if (windowId === chrome.windows.WINDOW_ID_NONE) return; // Chrome perdió el foco
+  if (!(await couldPenalize())) return;
   try {
     const [tab] = await chrome.tabs.query({ active: true, windowId });
     if (tab) await checkSocialUrl(tab.url || tab.pendingUrl); // la ventana acaba de recibir foco
   } catch (_) { /* ventana sin pestañas accesibles */ }
 });
+
+// Comprobación barata con la caché antes de consultar pestañas y ventanas:
+// solo tiene sentido en navegación libre, fuera del descanso y si el ciclo
+// todavía no está marcado.
+async function couldPenalize() {
+  const st = await getCachedState();
+  return st.mode === 'free' && !(st.restUntil && st.restUntil > Date.now()) && !st.flowBlockedCycle;
+}
 
 // ¿El usuario está realmente viendo esta pestaña? (activa y en la ventana con
 // foco). Se resuelve en el momento para no depender de estado en memoria que el
@@ -266,6 +348,7 @@ async function isUserLookingAt(tab) {
 }
 
 async function maybePenalizeTab(tabId) {
+  if (!(await couldPenalize())) return;
   try {
     const tab = await chrome.tabs.get(tabId);
     if (await isUserLookingAt(tab)) await checkSocialUrl(tab.url || tab.pendingUrl);
@@ -276,15 +359,12 @@ async function maybePenalizeTab(tabId) {
 // una red social. Se limpia al empezar el siguiente ciclo (startCycle).
 async function checkSocialUrl(url) {
   if (!url) return;
-  const st = await getCachedState();
-  if (st.mode !== 'free') return;
-  if (st.restUntil && st.restUntil > Date.now()) return; // durante el descanso no cuenta
-  if (st.flowBlockedCycle) return;                        // ya está bloqueado este ciclo
+  if (!(await couldPenalize())) return;
   let host = '';
   try { host = new URL(url).hostname; } catch (_) { return; }
   const settings = await getCachedSettings();
   if (hostMatches(host, settings.socialSites)) {
-    await setState({ flowBlockedCycle: true });
+    await saveState({ flowBlockedCycle: true });
   }
 }
 
@@ -294,20 +374,34 @@ function lockTarget(mode) {
   return null;
 }
 
+// Pestañas que ya se están redirigiendo: onCreated y onUpdated llegan casi a la
+// vez para la misma navegación y sin esto la pestaña se redirigía dos veces.
+const redirecting = new Set();
+
 async function enforce(tabId, url) {
   if (typeof tabId !== 'number') return;
-  if (url && url.startsWith(EXT_URL)) return;
+  if (url && url.startsWith(EXT_URL)) {
+    redirecting.delete(tabId); // la redirección llegó a su destino
+    return;
+  }
   // Válvula de seguridad: no bloquear páginas internas de Chrome (excepto la
   // nueva pestaña) para que siempre se pueda administrar la extensión.
   if (url && url.startsWith('chrome://') && !url.startsWith('chrome://newtab')) return;
   if (url && url.startsWith('devtools://')) return;
+  if (redirecting.has(tabId)) return;
 
   const st = await ensureDay();
   const target = lockTarget(st.mode);
-  if (!target) return;
+  if (!target || redirecting.has(tabId)) return;
+  redirecting.add(tabId);
+  // Por si la navegación nunca llega (pestaña protegida, error): no bloquear
+  // futuras comprobaciones de esta pestaña.
+  setTimeout(() => redirecting.delete(tabId), 3000);
   try {
     await chrome.tabs.update(tabId, { url: chrome.runtime.getURL(target) });
-  } catch (_) { /* pestaña cerrada o protegida */ }
+  } catch (_) {
+    redirecting.delete(tabId); // pestaña cerrada o protegida
+  }
 }
 
 async function openLockPage(mode) {
@@ -338,21 +432,20 @@ async function handleMessage(msg, sender) {
 
     case 'ONBOARDING_COMPLETE': {
       await ensureDay();
-      const st = await setState({
+      const st = await saveState({
         onboardingDone: true,
         mode: 'free',
         closingTime: msg.closingTime || CONFIG.defaultClosing
       });
-      await scheduleAlarms(st);
+      await scheduleAlarms(st); // ciclo 25/5 nuevo desde cero
       // Disparador de calendario: la misma pestaña de onboarding pasa a Calendar.
       if (sender.tab) chrome.tabs.update(sender.tab.id, { url: CONFIG.calendarUrl });
       return { ok: true };
     }
 
     case 'CLOSING_DONE': {
-      await setState({ mode: 'night-locked', closingDone: true, restUntil: 0 });
-      await chrome.alarms.clear('rest-start');
-      await chrome.alarms.clear('rest-end');
+      await saveState({ mode: 'night-locked', closingDone: true, restUntil: 0, cycleEndsAt: 0 });
+      await clearCycleAlarms();
       const wins = await chrome.windows.getAll();
       for (const w of wins) {
         try { await chrome.windows.remove(w.id); } catch (_) { /* ya cerrada */ }
@@ -361,7 +454,7 @@ async function handleMessage(msg, sender) {
     }
 
     case 'QUESTIONNAIRE_COMPLETE': {
-      await setState({ mode: 'night-unlocked', qStep: 0 });
+      await saveState({ mode: 'night-unlocked', qStep: 0 });
       if (sender.tab) {
         try { await chrome.tabs.update(sender.tab.id, { url: 'chrome://newtab/' }); } catch (_) {}
       }
@@ -370,7 +463,7 @@ async function handleMessage(msg, sender) {
 
     // El botón del overlay en pestañas ya abiertas pide navegar a la página de bloqueo.
     case 'OPEN_LOCK_PAGE': {
-      const st = await getState();
+      const st = await ensureDay();
       const target = lockTarget(st.mode);
       if (target && sender.tab) {
         chrome.tabs.update(sender.tab.id, { url: chrome.runtime.getURL(target) });
@@ -393,13 +486,11 @@ async function handleMessage(msg, sender) {
       const end = Math.max(base + CONFIG.flowCycleMin * 60000, now + 1000);
       await chrome.alarms.clear('rest-start');
       chrome.alarms.create('rest-start', { when: end });
-      const ns = await setState({
+      const ns = await saveState({
         cycleEndsAt: end,
         flowActive: true,
         flowUsedToday: st.flowUsedToday + 1
       });
-      cachedState = ns;
-      ensureBadgeInterval();
       updateBadge();
       return { ok: true, state: ns };
     }

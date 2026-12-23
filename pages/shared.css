@@ -150,3 +150,145 @@ audio {
   width: 100%;
   margin-top: 12px;
 }
+
+[hidden] {
+  display: none !important;
+}
+
+.small {
+  font-size: 13px;
+}
+
+button.small {
+  padding: 8px 14px;
+  font-size: 13px;
+}
+
+/* ---- Colección de audios ---- */
+
+.gh-box,
+.gh-section {
+  margin-top: 20px;
+  border: 1px solid #30363d;
+  border-radius: 10px;
+  padding: 14px 16px;
+  background: #0d1117;
+}
+
+.gh-box summary {
+  cursor: pointer;
+  color: #c9d1d9;
+  font-weight: 600;
+  font-size: 14px;
+  user-select: none;
+}
+
+.gh-box[open] summary {
+  margin-bottom: 10px;
+}
+
+.gh-save-area {
+  margin-top: 8px;
+}
+
+.gh-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gh-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #161b22;
+}
+
+.gh-item.selected {
+  border-color: #3fb950;
+}
+
+.gh-item-info {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.gh-item-title {
+  color: #e6edf3;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.gh-item-meta {
+  color: #6e7681;
+  font-size: 13px;
+  margin-top: 2px;
+}
+
+.gh-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gh-item-actions button {
+  margin-top: 0;
+}
+
+.gh-item .gh-save-area,
+.gh-item .gh-edit {
+  flex-basis: 100%;
+}
+
+.gh-tag {
+  display: inline-block;
+  background: #1f3a5f;
+  color: #9ecbff;
+  border-radius: 999px;
+  padding: 1px 8px;
+  margin-right: 6px;
+  font-size: 12px;
+}
+
+.gh-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.gh-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.gh-field-label {
+  font-size: 12px;
+  color: #9da7b3;
+}
+
+.gh-input {
+  background: #0d1117;
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  color: #e6edf3;
+  padding: 8px 12px;
+  font-size: 14px;
+  font-family: inherit;
+  width: 100%;
+}
+
+.gh-player {
+  margin-bottom: 10px;
+}
+
+.gh-player-label {
+  color: #c9d1d9;
+  font-size: 13px;
+}

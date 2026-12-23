@@ -14,7 +14,7 @@
     <!-- Paso 1: hora de cierre -->
     <section class="step active" id="step-1">
       <h2>1. ¿A qué hora termina tu día de hoy?</h2>
-      <p>A esa hora se reproducirá tu audio de la mañana y el navegador se cerrará.</p>
+      <p>A esa hora se reproducirá tu mensaje del día y el navegador se cerrará.</p>
       <div class="row">
         <input type="time" id="closing-time" value="22:30">
         <button id="btn-step-1">Confirmar hora</button>
@@ -22,27 +22,46 @@
       <div class="error" id="error-1"></div>
     </section>
 
-    <!-- Paso 2: audio de ayer -->
+    <!-- Paso 2: audio de ayer + colección -->
     <section class="step" id="step-2">
       <h2>2. Escucha lo que planificaste anoche</h2>
       <p id="yesterday-info">Buscando tu audio de ayer…</p>
-      <audio id="yesterday-audio" controls style="display:none"></audio>
+      <audio id="yesterday-audio" controls hidden></audio>
+      <div id="yesterday-save" class="gh-save-area"></div>
+
+      <details id="recent-box" class="gh-box" hidden>
+        <summary>🕑 Audios recientes (se borran solos; guárdalos con ⭐ si quieres conservarlos)</summary>
+        <div id="recent-list"></div>
+      </details>
+
+      <details id="library-box-2" class="gh-box">
+        <summary>🎧 Escuchar algo de mi colección</summary>
+        <div id="library-list-2"></div>
+      </details>
+
       <div class="row">
         <button id="btn-step-2" disabled>Continuar</button>
       </div>
       <p class="muted" id="yesterday-hint"></p>
     </section>
 
-    <!-- Paso 3: grabar audio de hoy -->
+    <!-- Paso 3: grabar o reutilizar el mensaje de hoy -->
     <section class="step" id="step-3">
-      <h2>3. Graba tus objetivos de hoy</h2>
-      <p>Este audio se reproducirá al final del día, a tu hora de cierre.</p>
+      <h2>3. Tu mensaje para hoy</h2>
+      <p>Sonará a tu hora de cierre y mañana por la mañana. Graba uno nuevo o usa uno de tu colección.</p>
       <div class="row">
         <button id="btn-record">🎙️ Grabar</button>
-        <button id="btn-stop" class="secondary" style="display:none">⏹️ Detener</button>
+        <button id="btn-stop" class="secondary" hidden>⏹️ Detener</button>
         <span class="muted" id="rec-status"></span>
       </div>
-      <audio id="today-audio" controls style="display:none"></audio>
+      <audio id="today-audio" controls hidden></audio>
+
+      <details id="library-box-3" class="gh-box">
+        <summary>📚 O usa un audio de tu colección</summary>
+        <div id="library-list-3"></div>
+      </details>
+
+      <p class="ok" id="chosen-info"></p>
       <div class="row">
         <button id="btn-finish" disabled>Terminar rutina y abrir Google Calendar</button>
       </div>

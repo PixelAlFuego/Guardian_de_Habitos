@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Mi colección de audios</title>
+  <link rel="stylesheet" href="shared.css">
+</head>
+<body>
+  <div class="card">
+    <h1>🎧 Mi colección</h1>
+    <p>Los audios que guardas aquí <strong>no se borran solos</strong>. Los demás audios
+      diarios se eliminan automáticamente y solo se conservan los últimos días.</p>
+
+    <section class="gh-section">
+      <h2>🎵 Música de fondo</h2>
+      <p class="muted" id="music-status">Cargando…</p>
+      <div class="row">
+        <button id="btn-pick-folder" class="secondary">Elegir carpeta de música</button>
+        <button id="btn-grant" class="secondary" hidden>Permitir acceso a la carpeta</button>
+        <button id="btn-clear-folder" class="secondary" hidden>Quitar carpeta</button>
+      </div>
+      <p class="muted small">Tus canciones no se copian: la extensión solo recuerda la carpeta.
+        Si no eliges ninguna, puedes usar la melodía suave de la extensión.</p>
+    </section>
+
+    <section class="gh-section">
+      <h2>Mis audios</h2>
+      <div id="library-list"></div>
+      <p class="muted small" id="storage-info"></p>
+    </section>
+  </div>
+  <script type="module" src="library.js"></script>
+</body>
+</html>

@@ -20,19 +20,25 @@ function phaseOf(st, now) {
   return 'idle';
 }
 
+// Solo toca el DOM si el texto cambió.
+function setText(id, text) {
+  const node = $(id);
+  if (node.textContent !== text) node.textContent = text;
+}
+
 function renderTimer() {
   const now = Date.now();
   const ph = phaseOf(state, now);
   if (ph === 'rest') {
-    $('status').textContent = 'Descanso visual';
-    $('countdown').textContent = fmt(state.restUntil - now);
-    $('sub').textContent = 'de descanso restante';
+    setText('status', 'Descanso visual');
+    setText('countdown', fmt(state.restUntil - now));
+    setText('sub', 'de descanso restante');
   } else if (ph === 'work') {
-    $('status').textContent = state.flowActive ? '🌊 Modo Flow' : 'Trabajo';
-    $('countdown').textContent = fmt(state.cycleEndsAt - now);
-    $('sub').textContent = 'para el descanso visual';
+    setText('status', state.flowActive ? '🌊 Modo Flow' : 'Trabajo');
+    setText('countdown', fmt(state.cycleEndsAt - now));
+    setText('sub', 'para el descanso visual');
   } else {
-    $('countdown').textContent = '--:--';
+    setText('countdown', '--:--');
     const labels = {
       onboarding: ['Rutina de inicio', 'Completa tu rutina para navegar'],
       'night-locked': ['Bloqueo nocturno', 'El día terminó'],
@@ -40,8 +46,8 @@ function renderTimer() {
       closing: ['Cierre del día', '']
     };
     const [s, sub] = labels[state.mode] || ['—', ''];
-    $('status').textContent = s;
-    $('sub').textContent = sub;
+    setText('status', s);
+    setText('sub', sub);
   }
 }
 
@@ -79,6 +85,11 @@ $('btn-flow').addEventListener('click', async () => {
   // La respuesta trae el estado tanto si se activó como si no era elegible.
   if (res && res.state) state = res.state;
   render();
+});
+
+$('btn-library').addEventListener('click', async () => {
+  await chrome.tabs.create({ url: chrome.runtime.getURL('pages/library.html') });
+  window.close();
 });
 
 $('btn-save').addEventListener('click', async () => {
@@ -119,5 +130,6 @@ chrome.storage.onChanged.addListener((changes, area) => {
   render();
 })();
 
-// La cuenta regresiva avanza sola aunque el estado no cambie.
-setInterval(renderTimer, 500);
+// La cuenta regresiva avanza sola aunque el estado no cambie (1 vez por segundo,
+// escribiendo en el DOM solo lo que cambia).
+setInterval(renderTimer, 1000);

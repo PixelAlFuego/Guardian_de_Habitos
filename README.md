@@ -17,10 +17,27 @@ propio usuario.
 Al empezar un nuevo día, toda pestaña te redirige a la página de rutina hasta
 completarla:
 1. Configurar la hora de cierre del día.
-2. Escuchar el audio grabado el día anterior.
-3. Grabar el audio con los objetivos de hoy (se reproducirá al cierre).
+2. Escuchar el audio grabado el día anterior. Si te gusta, pulsa
+   **⭐ Guardar en mi colección** y ponle título, etiqueta (Bitácora, Recuerdo,
+   Motivacional o la que quieras) y música de fondo.
+3. Elegir el mensaje de hoy: **grabar uno nuevo** (máximo 2 minutos) o **usar
+   uno de tu colección**. Se reproducirá al cierre y a la mañana siguiente.
 
 Al terminar, se abre automáticamente **Google Calendar**.
+
+### Colección de audios
+- **Permanente**: los audios guardados con ⭐ nunca se borran solos. Se
+  gestionan en **🎧 Mi colección** (botón en la ventanita del icono):
+  escuchar, renombrar, cambiar etiqueta o música, y borrar.
+- **Temporal**: los audios diarios que no guardas se eliminan solos; solo se
+  conservan los **3 más recientes** como margen de error (en el paso 2 aparecen
+  en "Audios recientes" y aún puedes guardarlos).
+- **Música de fondo**: "Melodía de la extensión" (generada al momento, no ocupa
+  espacio) o una canción de una **carpeta tuya** que eliges en Mi colección.
+  Las canciones no se copian; si la carpeta deja de estar disponible se usa la
+  melodía de la extensión.
+- Todo se guarda en **IndexedDB** (no en `chrome.storage`), que es lo adecuado
+  para archivos de audio.
 
 ### B — Descanso visual (ciclo 25/5)
 Tras 25 minutos de navegación (tiempo corrido), una pantalla negra cubre todas
@@ -53,6 +70,7 @@ En `common/state.js`, cambia `DEBUG` a `true` y recarga la extensión en
 | Navegación libre       | 25 min  | 1 min  |
 | Descanso visual        | 5 min   | 30 s   |
 | Espera del cuestionario| 60 s    | 5 s    |
+| Grabación máxima       | 2 min   | 20 s   |
 
 Para reiniciar el estado durante pruebas: en `chrome://extensions` →
 "service worker" (inspeccionar) → consola →
@@ -79,9 +97,13 @@ Para reiniciar el estado durante pruebas: en `chrome://extensions` →
 manifest.json            Manifest V3: permisos, service worker, content script
 background.js            Service worker: alarmas, estados del día, bloqueos
 common/state.js          Estado global, día lógico (5 A.M.), configuración
-common/audio-db.js       Audios en IndexedDB (uno por día, rotación automática)
-content/overlay.js/.css  Pantalla negra 25/5 y avisos de bloqueo en pestañas
+common/audio-db.js       IndexedDB: audios diarios (últimos 3), colección y carpeta de música
+common/media.js          Grabadora segura (el micrófono siempre se apaga) y URLs temporales
+common/music.js          Música de fondo: melodía generada o carpeta del usuario
+common/library-ui.js     Lista de la colección y formulario "Guardar en mi colección"
+content/overlay.js       Pantalla negra 25/5 y avisos de bloqueo (Shadow DOM aislado)
 pages/onboarding.*       Rutina de inicio (hora de cierre + audios)
+pages/library.*          Página "Mi colección"
 pages/closing.*          Pantalla de fin del día (audio + cierre de ventanas)
 pages/questionnaire.*    Cuestionario anti-insomnio
 ```

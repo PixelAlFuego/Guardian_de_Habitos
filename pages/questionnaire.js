@@ -35,6 +35,9 @@ const STEPS = [
   }
 ];
 
+let waitInterval = null; // espera obligatoria en curso (solo una a la vez)
+let busy = false;        // evita avanzar dos veces por un doble clic
+
 function normalize(s) {
   return s.replace(/\s+/g, ' ').trim();
 }
@@ -48,6 +51,8 @@ function el(tag, props = {}, ...children) {
 
 async function renderStep() {
   const st = await getState();
+  clearInterval(waitInterval);
+  waitInterval = null;
 
   if (st.mode !== 'night-locked') {
     // Ya desbloqueado (u otro estado): no hay nada que hacer aquí.
@@ -89,6 +94,7 @@ function renderTranscribe(step, idx) {
 
   btn.addEventListener('click', async () => {
     if (normalize(textarea.value) === normalize(step.text)) {
+      btn.disabled = true;
       await advance(idx);
     } else {
       error.textContent = 'La transcripción no coincide exactamente. Revisa tildes, mayúsculas y puntuación.';
@@ -114,7 +120,10 @@ function renderReflect(step, idx) {
     btn.disabled = len < CONFIG.reflectionMinChars;
   });
 
-  btn.addEventListener('click', () => advance(idx));
+  btn.addEventListener('click', () => {
+    btn.disabled = true;
+    advance(idx);
+  });
 
   $container.append(
     el('h2', { textContent: 'Responde con sinceridad y detalle:' }),
@@ -132,23 +141,32 @@ function renderWait(idx) {
   );
 
   const deadline = Date.now() + CONFIG.waitStepSecs * 1000;
-  const interval = setInterval(async () => {
+  clearInterval(waitInterval);
+  waitInterval = setInterval(() => {
     const secs = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-    countdown.textContent = `${secs}`;
+    const text = `${secs}`;
+    if (countdown.textContent !== text) countdown.textContent = text;
     if (secs <= 0) {
-      clearInterval(interval);
-      await advance(idx);
+      clearInterval(waitInterval);
+      waitInterval = null;
+      advance(idx);
     }
   }, 250);
   countdown.textContent = `${CONFIG.waitStepSecs}`;
 }
 
 async function advance(idx) {
-  await setState({ qStep: idx + 1 });
-  if (idx + 1 >= STEPS.length) {
-    await finish();
-  } else {
-    renderStep();
+  if (busy) return;
+  busy = true;
+  try {
+    await setState({ qStep: idx + 1 });
+    if (idx + 1 >= STEPS.length) {
+      await finish();
+    } else {
+      await renderStep();
+    }
+  } finally {
+    busy = false;
   }
 }
 

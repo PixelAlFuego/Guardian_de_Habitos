@@ -14,6 +14,10 @@ export const CONFIG = {
   flowCycleMin: DEBUG ? 2 : 40, // minutos de navegación en Modo Flow (concentración)
   flowMaxPerDay: 2,           // activaciones de Modo Flow permitidas por día
   closingAudioMaxMs: 120000,  // tope de reproducción del audio de cierre
+  // Duración máxima de una grabación. Igual al tope de cierre para que el
+  // mensaje siempre se escuche completo a la hora de cierre.
+  maxRecordMs: DEBUG ? 20000 : 120000,
+  keepRecentAudios: 3,        // audios diarios NO guardados que se conservan (margen de error)
   waitStepSecs: DEBUG ? 5 : 60, // espera obligatoria entre pasos del cuestionario
   reflectionMinChars: 300,
   calendarUrl: 'https://calendar.google.com/calendar/u/0/r'
@@ -66,10 +70,20 @@ export async function getState() {
   return { ...DEFAULT_STATE, ...(state || {}) };
 }
 
-export async function setState(patch) {
-  const st = { ...(await getState()), ...patch };
-  await chrome.storage.local.set({ state: st });
-  return st;
+// Las escrituras se encolan: setState es leer → mezclar → escribir, y si dos
+// llamadas se solapan (p. ej. la alarma de descanso y la detección de redes
+// sociales) la segunda pisaría el cambio de la primera. La cola es por
+// contexto (service worker, cada página), que es donde ocurren los solapes.
+let stateWriteQueue = Promise.resolve();
+
+export function setState(patch) {
+  const run = stateWriteQueue.then(async () => {
+    const st = { ...(await getState()), ...patch };
+    await chrome.storage.local.set({ state: st });
+    return st;
+  });
+  stateWriteQueue = run.catch(() => {}); // un fallo no bloquea las siguientes
+  return run;
 }
 
 // Ajustes persistentes del usuario (clave "settings"): a diferencia de "state",
@@ -89,10 +103,16 @@ export async function getSettings() {
   return { ...DEFAULT_SETTINGS, ...(settings || {}) };
 }
 
-export async function setSettings(patch) {
-  const s = { ...(await getSettings()), ...patch };
-  await chrome.storage.local.set({ settings: s });
-  return s;
+let settingsWriteQueue = Promise.resolve();
+
+export function setSettings(patch) {
+  const run = settingsWriteQueue.then(async () => {
+    const s = { ...(await getSettings()), ...patch };
+    await chrome.storage.local.set({ settings: s });
+    return s;
+  });
+  settingsWriteQueue = run.catch(() => {});
+  return run;
 }
 
 // Normaliza una entrada de dominio: minúsculas, sin protocolo, sin "www.",

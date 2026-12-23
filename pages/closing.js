@@ -1,16 +1,26 @@
-// Pantalla de cierre del día: reproduce el audio grabado en la mañana y,
-// al terminar (o tras un tope de 2 minutos), pide al service worker que
-// active el bloqueo nocturno y cierre todas las ventanas.
+// Pantalla de cierre del día: reproduce el mensaje de hoy (con su música de
+// fondo si viene de la colección) y, al terminar (o tras un tope de 2
+// minutos), pide al service worker que active el bloqueo nocturno y cierre
+// todas las ventanas.
 import { CONFIG, dayKeyNow } from '../common/state.js';
 import { getAudio } from '../common/audio-db.js';
+import { setBlobSource, releaseAudio } from '../common/media.js';
+import { attachMusic } from '../common/music.js';
 
 const $ = (id) => document.getElementById(id);
 let finished = false;
+let interval = null;
+let disposeMusic = () => {};
 
 async function done() {
   if (finished) return;
   finished = true;
-  await chrome.runtime.sendMessage({ type: 'CLOSING_DONE' });
+  clearInterval(interval);
+  disposeMusic();
+  releaseAudio($('morning-audio'));
+  try {
+    await chrome.runtime.sendMessage({ type: 'CLOSING_DONE' });
+  } catch (_) { /* las ventanas se cierran antes de recibir respuesta */ }
 }
 
 async function main() {
@@ -18,13 +28,14 @@ async function main() {
 
   if (rec) {
     const audio = $('morning-audio');
-    audio.src = URL.createObjectURL(rec.blob);
-    audio.style.display = '';
-    audio.addEventListener('ended', done);
-    // El autoplay puede estar bloqueado hasta que haya interacción: si en 3 s
-    // no empezó, mostramos el aviso para que el usuario pulse play.
+    setBlobSource(audio, rec.blob);
+    disposeMusic = attachMusic(audio, rec.music);
+    audio.hidden = false;
+    if (rec.title) $('closing-info').textContent = `Tu mensaje de hoy: “${rec.title}”`;
+    audio.addEventListener('ended', done, { once: true });
+    // El autoplay puede estar bloqueado hasta que haya interacción.
     audio.play().catch(() => {
-      $('closing-info').textContent = 'Pulsa ▶️ para escuchar tus objetivos de esta mañana.';
+      $('closing-info').textContent = 'Pulsa ▶️ para escuchar tu mensaje de hoy.';
     });
   } else {
     $('closing-info').textContent = 'No hay audio grabado hoy. El navegador se cerrará en unos segundos.';
@@ -34,14 +45,19 @@ async function main() {
   const maxMs = rec ? CONFIG.closingAudioMaxMs : 10000;
   const deadline = Date.now() + maxMs;
   const countdownEl = $('closing-countdown');
-  const interval = setInterval(() => {
+  let lastText = '';
+  interval = setInterval(() => {
     const secs = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-    countdownEl.textContent = `Cierre automático en ${secs} s como máximo.`;
-    if (secs <= 0) {
-      clearInterval(interval);
-      done();
-    }
+    const text = `Cierre automático en ${secs} s como máximo.`;
+    if (text !== lastText) { countdownEl.textContent = text; lastText = text; }
+    if (secs <= 0) done();
   }, 500);
 }
+
+window.addEventListener('pagehide', () => {
+  clearInterval(interval);
+  disposeMusic();
+  releaseAudio($('morning-audio'));
+});
 
 main();

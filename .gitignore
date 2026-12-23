@@ -1,0 +1,25 @@
+# Secretos
+.env
+.env.*
+*.pem
+*.key
+*.p12
+credentials*.json
+
+# Dependencias y compilados
+node_modules/
+dist/
+build/
+*.crx
+*.zip
+
+# Temporales
+*.log
+*.tmp
+chrome-profile/
+live-profile/
+
+# Sistema
+Thumbs.db
+desktop.ini
+.DS_Store

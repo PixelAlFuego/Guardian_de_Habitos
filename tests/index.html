@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="es">
+<head><meta charset="UTF-8"><title>Pruebas Guardián de Hábitos</title></head>
+<body>
+  <div id="frames"></div>
+  <script>
+    window.__mainErrors = [];
+    window.addEventListener('error', (e) => window.__mainErrors.push('error: ' + e.message));
+    window.addEventListener('unhandledrejection', (e) => window.__mainErrors.push('rejection: ' + String(e.reason && (e.reason.stack || e.reason))));
+  </script>
+  <script type="module" src="run.js"></script>
+</body>
+</html>

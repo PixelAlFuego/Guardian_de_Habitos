@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <script src="/tests/chrome-mock.js"></script>
+  <script>
+    // Para poder inspeccionar la pantalla, en la prueba el Shadow DOM se abre.
+    const origAttach = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function (init) { return origAttach.call(this, { ...init, mode: 'open' }); };
+  </script>
+</head>
+<body style="height:3000px">
+  <p>Página de prueba con contenido largo.</p>
+</body>
+</html>

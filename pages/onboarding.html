@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Rutina de inicio del día</title>
+  <link rel="stylesheet" href="shared.css">
+</head>
+<body>
+  <div class="card">
+    <div class="progress" id="progress">Paso 1 de 3</div>
+    <h1>Buenos días 🌅</h1>
+    <p>Completa tu rutina de inicio para desbloquear la navegación.</p>
+
+    <!-- Paso 1: hora de cierre -->
+    <section class="step active" id="step-1">
+      <h2>1. ¿A qué hora termina tu día de hoy?</h2>
+      <p>A esa hora se reproducirá tu audio de la mañana y el navegador se cerrará.</p>
+      <div class="row">
+        <input type="time" id="closing-time" value="22:30">
+        <button id="btn-step-1">Confirmar hora</button>
+      </div>
+      <div class="error" id="error-1"></div>
+    </section>
+
+    <!-- Paso 2: audio de ayer -->
+    <section class="step" id="step-2">
+      <h2>2. Escucha lo que planificaste anoche</h2>
+      <p id="yesterday-info">Buscando tu audio de ayer…</p>
+      <audio id="yesterday-audio" controls style="display:none"></audio>
+      <div class="row">
+        <button id="btn-step-2" disabled>Continuar</button>
+      </div>
+      <p class="muted" id="yesterday-hint"></p>
+    </section>
+
+    <!-- Paso 3: grabar audio de hoy -->
+    <section class="step" id="step-3">
+      <h2>3. Graba tus objetivos de hoy</h2>
+      <p>Este audio se reproducirá al final del día, a tu hora de cierre.</p>
+      <div class="row">
+        <button id="btn-record">🎙️ Grabar</button>
+        <button id="btn-stop" class="secondary" style="display:none">⏹️ Detener</button>
+        <span class="muted" id="rec-status"></span>
+      </div>
+      <audio id="today-audio" controls style="display:none"></audio>
+      <div class="row">
+        <button id="btn-finish" disabled>Terminar rutina y abrir Google Calendar</button>
+      </div>
+      <div class="error" id="error-3"></div>
+    </section>
+  </div>
+  <script type="module" src="onboarding.js"></script>
+</body>
+</html>

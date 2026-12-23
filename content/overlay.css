@@ -1,0 +1,58 @@
+#gh-overlay {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2147483647 !important;
+  display: none;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-direction: column !important;
+  gap: 24px !important;
+  background: #000 !important;
+  color: #e8e8e8 !important;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif !important;
+  text-align: center !important;
+  padding: 24px !important;
+  cursor: default !important;
+  user-select: none !important;
+}
+
+#gh-overlay.gh-visible {
+  display: flex !important;
+}
+
+#gh-overlay .gh-title {
+  font-size: 22px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.5px !important;
+  max-width: 560px !important;
+  line-height: 1.5 !important;
+}
+
+#gh-overlay .gh-countdown {
+  font-size: 96px !important;
+  font-weight: 200 !important;
+  font-variant-numeric: tabular-nums !important;
+  letter-spacing: 4px !important;
+}
+
+#gh-overlay .gh-hint {
+  font-size: 14px !important;
+  color: #888 !important;
+  max-width: 480px !important;
+  line-height: 1.6 !important;
+}
+
+#gh-overlay .gh-btn {
+  background: #2b6cb0 !important;
+  color: #fff !important;
+  border: none !important;
+  border-radius: 8px !important;
+  padding: 14px 28px !important;
+  font-size: 16px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+}
+
+#gh-overlay .gh-btn:hover {
+  background: #2c5282 !important;
+}

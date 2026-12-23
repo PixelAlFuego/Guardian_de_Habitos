@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Guardián de Hábitos</title>
+  <link rel="stylesheet" href="shared.css">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="card">
+    <div class="ph-status" id="status">—</div>
+    <div class="big-countdown" id="countdown">--:--</div>
+    <div class="ph-sub muted" id="sub"></div>
+
+    <button id="btn-flow" disabled>🌊 Modo Flow (40 min)</button>
+    <div class="ph-flow-info muted" id="flow-info"></div>
+
+    <hr>
+
+    <details id="settings-box">
+      <summary>⚙️ Sitios</summary>
+      <label class="ph-field-label" for="productive">Productivos — no se tapan en el descanso (uno por línea)</label>
+      <textarea id="productive" spellcheck="false" placeholder="calendar.google.com"></textarea>
+      <label class="ph-field-label" for="social">Redes sociales — desactivan el Modo Flow (uno por línea)</label>
+      <textarea id="social" spellcheck="false" placeholder="youtube.com"></textarea>
+      <div class="row" style="margin-top:12px">
+        <button id="btn-save" class="secondary">Guardar sitios</button>
+        <span class="muted" id="save-status"></span>
+      </div>
+    </details>
+  </div>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

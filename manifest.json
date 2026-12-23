@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "Guardián de Hábitos",
+  "version": "1.0.1",
+  "description": "Salud visual (ciclo 25/5), higiene del sueño y planificación diaria con audios personales.",
+  "permissions": ["alarms", "storage", "unlimitedStorage", "tabs", "scripting"],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content/overlay.js"],
+      "css": ["content/overlay.css"],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ],
+  "action": {
+    "default_title": "Guardián de Hábitos",
+    "default_icon": "icono_extencion.png",
+    "default_popup": "pages/popup.html"
+  },
+  "icons": {
+    "128": "icono_extencion.png"
+  }
+}
